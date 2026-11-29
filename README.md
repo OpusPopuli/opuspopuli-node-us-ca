@@ -54,7 +54,7 @@ Repo Settings → Secrets and variables → Actions. Add:
 
 | Secret | Source |
 |---|---|
-| `CLOUDFLARE_API_TOKEN` | Account-owned API token with: Zone Read, DNS Edit, Tunnel Edit, R2 Storage Edit, Pages Edit (5 scopes) |
+| `CLOUDFLARE_API_TOKEN` | Account-owned API token with: Zone Read, DNS Edit, Tunnel Edit, R2 Storage Edit, Pages Edit, Cache Rules Edit, Zone WAF Edit (7 scopes; the last two for the zone rulesets that serve and guard the published map shapes, `infra/cloudflare/assets.tf`) |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare dashboard right sidebar |
 | `CLOUDFLARE_ZONE_ID` | Your domain → Overview → right sidebar |
 | `TF_API_TOKEN` | Terraform Cloud → User Settings → Tokens → Create |
