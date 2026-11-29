@@ -10,6 +10,7 @@ Terraform configuration for the Opus Populi edge infrastructure. Cloudflare hand
 | **DNS** | CNAME records for `api.*` (tunnel) and `app.*` (Workers frontend) | uat, prod |
 | **R2 Buckets** | S3-compatible object storage (documents, transcripts, scraped data) | prod |
 | **Workers/Pages** | DNS routing for the Next.js frontend deployed via `@opennextjs/cloudflare` | prod |
+| **Shapes assets** | `assets-<region>` on the same tunnel, serving only the public `shapes` bucket from the node's Supabase Storage, edge-cached and read-only (opuspopuli#1498) | prod (opt-in) |
 
 The dev environment creates no cloud resources — everything runs locally via `docker-compose.yml`.
 
@@ -22,7 +23,9 @@ The dev environment creates no cloud resources — everything runs locally via `
    - Zone > DNS > Edit
    - Account > Cloudflare Tunnel > Edit
    - Account > R2 > Edit (prod only)
-4. **Terraform** >= 1.0 installed
+   - Zone > Cache Rules > Edit and Zone > Zone WAF > Edit — only where
+     `manage_zone_rulesets` is set (the published map shapes' cache and guard)
+4. **Terraform** >= 1.7 installed (`import` blocks with `for_each`; CI uses 1.10)
 5. **Terraform Cloud account** (free tier — up to 500 managed resources)
 
 ### Gather Your IDs
@@ -110,6 +113,83 @@ Add the `tunnel_token` to your `.env.production` as `TUNNEL_TOKEN`, then start t
 docker compose -f docker-compose-prod.yml up -d --build
 ```
 
+## Adopting an existing node
+
+A node bootstrapped before Terraform managed it already has a tunnel, its
+routes (`api-<region>`, `auth-<region>`) and their DNS records. **Do not
+apply against it as if it were new.** That creates a second tunnel the
+Studio's cloudflared doesn't run, and `cloudflare_zero_trust_tunnel_cloudflared_config`
+owns the tunnel's routes *whole*, so any route it doesn't list is deleted.
+
+Import instead:
+
+1. Run the read-only inventory, which prints the tunnel, its routes, the DNS
+   records pointing at it and any zone rulesets:
+   ```bash
+   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_ZONE_ID=... \
+     scripts/cloudflare-inventory.sh <tunnel name or id>
+   ```
+2. In `environments/prod.tfvars`, set `tunnel_name`, `import_tunnel_id` and
+   `import_dns_record_ids` from it, and set the subdomains so every route it
+   printed is declared (`api_subdomain`, `auth_subdomain`, and the Kong and
+   gateway origins). A route it printed that this config doesn't declare
+   will be deleted.
+3. Check the Terraform Cloud workspace has no state yet (`terraform state
+   list`). An address already in state can't be imported over.
+4. Open the PR, and read its plan comment before merging — **merging applies**.
+   It must show:
+   - the tunnel, its config and the records as **imported**;
+   - **no `replace` and no `destroy`**, anywhere. A replaced tunnel is a
+     deleted tunnel: the Studio's connector stops and every host on it with it;
+   - in-place updates only of the expected kind: the tunnel config gaining
+     the new route, `warp_routing` written as `tunnel_warp_routing` says, and
+     `origin_request` settings the provider fills with cloudflared's own
+     defaults; records gaining their `comment`;
+   - every route the inventory printed, unchanged in hostname, path and
+     service, and in the same order;
+   - new resources only for what's being added (the assets record, the
+     rulesets, `random_id.tunnel_secret`).
+
+   Anything else means a value above doesn't match what exists: fix it,
+   don't merge. Leave `enable_r2` and `enable_frontend` off unless the
+   inventory shows those resources don't exist yet (or import them).
+
+`name`, `secret` and `config_src` each force a new tunnel when they change.
+`tunnel_name` matches the name; `secret` and `config_src` are set at creation
+only and ignored afterwards, because neither can be read back from an
+imported tunnel.
+
+## Published map shapes
+
+With `enable_shapes_assets = true` the region worker's published shapes are
+public at `terraform output shapes_url`. Set that as the frontend's
+`NEXT_PUBLIC_SHAPES_URL` (repository variable `US_CA_SHAPES_URL` for this
+node) and rebuild the Worker.
+
+The assets host routes only `/storage/v1/object/public/shapes/` to Kong; any
+other path is a 404 from the tunnel. cloudflared appears to match the path as sent, and
+Kong resolves `..` after, so the firewall rule in `assets.tf` also refuses
+any path not already in normal form. Versioned files are cached at the edge
+for as long as the origin allows (a year), the manifest for a minute, with
+query strings ignored. While the Studio is unreachable the manifest can't be
+revalidated, so the map is missing until it returns; the pages still load.
+
+The cache and firewall rulesets are zone-wide, and a zone has one per phase,
+so they're created only where `manage_zone_rulesets = true`: one workspace
+per zone. That workspace guards every region's assets host on the zone:
+list the others in `additional_assets_hostnames`, and set
+`assets_guarded_elsewhere = true` in their workspaces. A node can't publish
+an assets host nobody guards: the plan refuses it. An existing dashboard-made
+ruleset is adopted with `import_rulesets` **and its existing name**
+(`cache_ruleset_name` / `firewall_ruleset_name`), since a different name
+replaces it; its rules are replaced by `assets.tf`'s.
+
+Check after applying:
+```bash
+curl -sI https://<assets host>/storage/v1/object/public/shapes/manifest.json   # 200, max-age=60
+curl -sI --path-as-is "https://<assets host>/storage/v1/object/public/shapes/../../../auth/v1/health"   # 403
+```
+
 ## Variables Reference
 
 | Variable | Required | Default | Description |
@@ -126,6 +206,21 @@ docker compose -f docker-compose-prod.yml up -d --build
 | `enable_r2` | No | `false` | Create R2 storage buckets |
 | `tunnel_api_port` | No | `8080` | Local API Gateway port |
 | `r2_location_hint` | No | `WNAM` | R2 bucket region hint |
+| `enable_shapes_assets` | No | `false` | Serve published map shapes on `assets.*` (needs `enable_tunnel`) |
+| `assets_subdomain` | No | `assets` | Assets subdomain |
+| `enable_auth_route` | No | `true` | Route `auth-<region>` to Kong through the tunnel |
+| `auth_subdomain` | No | `auth` | Auth subdomain (e.g. `auth-us-ca`) |
+| `tunnel_kong_origin` | No | `opuspopuli-supabase-kong` | In-network host of Kong |
+| `tunnel_kong_port` | No | `8000` | Kong's in-network port |
+| `manage_zone_rulesets` | No | `false` | Own the zone's cache and custom-firewall rulesets (one workspace per zone) |
+| `tunnel_name` | No | `<project>-<env>` | Existing tunnel's exact name, when importing |
+| `import_tunnel_id` | No | `""` | Adopt this existing tunnel (and its routes) |
+| `import_dns_record_ids` | No | `{}` | Adopt existing DNS records, by role: `api`, `auth`, `assets` |
+| `import_rulesets` | No | `{}` | Adopt existing zone rulesets, by phase: `cache`, `firewall` |
+| `cache_ruleset_name` / `firewall_ruleset_name` | No | `<project>-<env> cache/firewall` | An adopted ruleset's existing name |
+| `additional_assets_hostnames` | No | `[]` | Other regions' assets hosts this workspace's rulesets guard |
+| `assets_guarded_elsewhere` | No | `false` | Another workspace's rulesets guard this node's assets host |
+| `tunnel_warp_routing` | No | `false` | The tunnel's WARP routing setting (an adopted tunnel's, as it is) |
 
 ## File Structure
 
@@ -137,6 +232,8 @@ infra/cloudflare/
 ├── tunnel.tf        # Cloudflare Tunnel + ingress rules
 ├── dns.tf           # DNS CNAME records
 ├── r2.tf            # R2 object storage buckets
+├── assets.tf        # Edge cache + request guard for published map shapes
+├── import.tf        # Adopting an existing node's tunnel, routes and records
 ├── pages.tf         # Workers frontend notes (deployed via wrangler)
 └── environments/
     ├── dev.tfvars   # No cloud resources
