@@ -32,6 +32,11 @@ output "api_url" {
   value       = var.enable_tunnel ? "https://${local.api_hostname}" : null
 }
 
+output "shapes_url" {
+  description = "Base URL of the published map shapes; the frontend's NEXT_PUBLIC_SHAPES_URL"
+  value       = local.shapes_assets ? "https://${local.assets_hostname}${local.shapes_path}" : null
+}
+
 # -----------------------------------------------------------------------------
 # Frontend (Workers)
 # -----------------------------------------------------------------------------

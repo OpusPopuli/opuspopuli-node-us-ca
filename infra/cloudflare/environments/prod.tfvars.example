@@ -42,3 +42,23 @@ r2_location_hint = "WNAM"
 enable_tunnel   = true
 enable_frontend = true
 enable_r2       = true
+
+# Public map shapes on the assets host (opuspopuli#1498). The cache and
+# firewall rulesets are zone-wide: set manage_zone_rulesets in ONE workspace
+# per zone.
+enable_shapes_assets = true
+manage_zone_rulesets = true
+
+# Region-suffixed hostnames, as the live nodes use (auth-us-ca, app-us-ca).
+# api_subdomain    = "api-<region>"
+# auth_subdomain   = "auth-<region>"
+# assets_subdomain = "assets-<region>"
+
+# ADOPTING AN EXISTING NODE? Don't apply as if new: see the README's
+# "Adopting an existing node" and run scripts/cloudflare-inventory.sh first.
+# tunnel_name      = "<exact existing name>"
+# import_tunnel_id = "<tunnel id>"
+# import_dns_record_ids = {
+#   api  = "<record id>"
+#   auth = "<record id>"
+# }

@@ -79,17 +79,14 @@ Today nothing applies: only `environments/prod.tfvars.example` exists, so the
 
 So this is a **trap, not a live problem** — it springs the first time someone
 creates a real `prod.tfvars` and applies, which is exactly when nobody is
-thinking about auth. If you adopt Terraform for a node, add the auth ingress
-rule to `tunnel.tf` *before* the first apply:
+thinking about auth.
 
-```hcl
-ingress_rule {
-  hostname = "auth-${var.region}.${var.domain_name}"
-  service  = "http://opuspopuli-supabase-kong:8000"
-}
-```
-
-Ordering matters — the catch-all `http_status:404` must stay last.
+`tunnel.tf` now declares the `auth-<region>` route itself (`enable_auth_route`,
+`auth_subdomain`), and a node set up by bootstrap is adopted by **import**,
+not recreated: see "Adopting an existing node" in `infra/cloudflare/README.md`
+and `scripts/cloudflare-inventory.sh`. Merging applies, so read the PR's plan
+first: the tunnel and its routes imported, and **no replace or destroy**
+anywhere (the README lists the in-place updates to expect).
 
 ## 2. Node `.env`
 
