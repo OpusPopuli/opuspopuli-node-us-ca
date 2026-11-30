@@ -53,8 +53,12 @@ scrape_configs:
       # If JSON parsing fails, use the raw log
       - output:
           source: message
-      # Add log level and trace ID as labels if parsed
+      # Level and context are labels: a handful of values each. traceId is
+      # structured metadata, not a label: one value per trace would make every
+      # trace its own Loki stream, and since opuspopuli#1510 every backend line
+      # is JSON with one. Query it with `| traceId="..."`.
       - labels:
           level:
           context:
+      - structured_metadata:
           traceId:
