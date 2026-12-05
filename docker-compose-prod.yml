@@ -23,7 +23,7 @@
 # auto-loads it for `${VAR:-default}` interpolation (see .env.example).
 # LLM_MODEL and NODE_ENV are the key operator knobs; create-op-node generates
 # this `.env` during bootstrap. Runtime secrets (RESEND_API_KEY, R2_*,
-# FEC_API_KEY) come from the local Supabase Vault via the hydration path in
+# FEC_API_KEY, CENSUS_API_KEY) come from the local Supabase Vault via the hydration path in
 # apps/backend/src/common/preflight.ts.
 #
 # Usage:
