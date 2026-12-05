@@ -193,12 +193,21 @@ Do these from your laptop today.
 
 3. **Prepare operator-secret seed SQL** at `$HOME/.config/opuspopuli/seed-operator-vault.sql` (mode 0400, source values from 1Password). Used at Phase 8.3.
    ```sql
-   SELECT vault_create_secret('<resend_key>',  'RESEND_API_KEY',   'Resend');
-   SELECT vault_create_secret('<fec_key>',     'FEC_API_KEY',      'FEC');
-   SELECT vault_create_secret('<r2_account>',  'R2_ACCOUNT_ID',    'R2 account');
-   SELECT vault_create_secret('<r2_key>',      'R2_ACCESS_KEY_ID', 'R2 access');
-   SELECT vault_create_secret('<r2_secret>',   'R2_SECRET_ACCESS_KEY', 'R2 secret');
+   -- vault_create_secret(name, value, description): the name comes first.
+   SELECT vault_create_secret('RESEND_API_KEY',       '<resend_key>', 'Resend');
+   SELECT vault_create_secret('FEC_API_KEY',          '<fec_key>',    'FEC');
+   SELECT vault_create_secret('CENSUS_API_KEY',       '<census_key>', 'Census Data API (ACS county figures)');
+   SELECT vault_create_secret('R2_ACCOUNT_ID',        '<r2_account>', 'R2 account');
+   SELECT vault_create_secret('R2_ACCESS_KEY_ID',     '<r2_key>',     'R2 access');
+   SELECT vault_create_secret('R2_SECRET_ACCESS_KEY', '<r2_secret>',  'R2 secret');
    ```
+   `CENSUS_API_KEY` is free from https://api.census.gov/data/key_signup.html; the Census API refuses keyless calls. Activate it from the newest email only, since each new request invalidates the last key.
+
+   The function upserts, so the same call rotates a key later. Check the names landed, without printing values:
+   ```sql
+   SELECT name FROM vault.decrypted_secrets ORDER BY name;
+   ```
+   Each line should be a key's name (`FEC_API_KEY`), never the key itself. A secret stored under its value is never found at boot.
    **Do not commit.**
 
 ---

@@ -176,8 +176,9 @@ cat <<NEXT
 
 MANUAL — operator-secret seed SQL (used at Phase 8.3):
   Write $CONFIG_DIR/seed-operator-vault.sql (mode 0400)
-  containing vault_create_secret() calls for RESEND_API_KEY, FEC_API_KEY,
-  R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY.
+  containing vault_create_secret(name, value, description) calls for
+  RESEND_API_KEY, FEC_API_KEY, CENSUS_API_KEY, R2_ACCOUNT_ID,
+  R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY.
   See docs/mac-studio-bootstrap.md Phase 4 step 3 for the SQL template.
 
 NEXT
