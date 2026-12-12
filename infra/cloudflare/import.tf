@@ -54,3 +54,9 @@ import {
   to       = cloudflare_ruleset.assets_guard[0]
   id       = "zone/${var.cloudflare_zone_id}/${each.value}"
 }
+
+import {
+  for_each = local.civic_record_rate_limit ? { for k, v in var.import_rulesets : k => v if k == "ratelimit" } : {}
+  to       = cloudflare_ruleset.civic_record_rate_limit[0]
+  id       = "zone/${var.cloudflare_zone_id}/${each.value}"
+}

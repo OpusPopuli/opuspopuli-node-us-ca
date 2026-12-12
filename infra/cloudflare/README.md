@@ -24,7 +24,8 @@ The dev environment creates no cloud resources — everything runs locally via `
    - Account > Cloudflare Tunnel > Edit
    - Account > R2 > Edit (prod only)
    - Zone > Cache Rules > Edit and Zone > Zone WAF > Edit — only where
-     `manage_zone_rulesets` is set (the published map shapes' cache and guard)
+     `manage_zone_rulesets` is set (the published map shapes' cache and guard,
+     and the civic-record rate limit)
 4. **Terraform** >= 1.7 installed (`import` blocks with `for_each`; CI uses 1.10)
 5. **Terraform Cloud account** (free tier — up to 500 managed resources)
 
@@ -190,6 +191,27 @@ curl -sI https://<assets host>/storage/v1/object/public/shapes/manifest.json   #
 curl -sI --path-as-is "https://<assets host>/storage/v1/object/public/shapes/../../../auth/v1/health"   # 403
 ```
 
+## Civic-record rate limit (`ratelimit.tf`, opuspopuli#1456)
+
+Each civic-record detail page (`/region/<kind>/<id>`) reads the gateway once
+from the frontend Worker for its metadata, and a random id misses the edge
+cache every time. So the zone's one rate limiting rule blocks an address for
+ten seconds once it asks for more than `civic_record_rate_limit` (default 30)
+of those pages in ten seconds. Verified crawlers are exempt.
+
+It's zone-wide, like the rulesets above, so it lives in the workspace with
+`manage_zone_rulesets = true`. The free plan allows one such rule, a
+ten-second period and block, and a path-only expression, so it covers
+`/region/*/*` on every host of the zone; only the frontend serves those
+paths. Set `civic_record_rate_limit = 0` to remove it. A dashboard-made rate
+limiting ruleset is adopted with `import_rulesets = { ratelimit = "<id>" }`
+and `ratelimit_ruleset_name`.
+
+Check after applying (expect 403s once past the limit):
+```bash
+for i in $(seq 1 40); do curl -s -o /dev/null -w '%{http_code} ' "https://<app host>/region/bills/00000000-0000-4000-8000-$(printf %012d $i)"; done
+```
+
 ## Variables Reference
 
 | Variable | Required | Default | Description |
@@ -216,8 +238,9 @@ curl -sI --path-as-is "https://<assets host>/storage/v1/object/public/shapes/../
 | `tunnel_name` | No | `<project>-<env>` | Existing tunnel's exact name, when importing |
 | `import_tunnel_id` | No | `""` | Adopt this existing tunnel (and its routes) |
 | `import_dns_record_ids` | No | `{}` | Adopt existing DNS records, by role: `api`, `auth`, `assets` |
-| `import_rulesets` | No | `{}` | Adopt existing zone rulesets, by phase: `cache`, `firewall` |
-| `cache_ruleset_name` / `firewall_ruleset_name` | No | `<project>-<env> cache/firewall` | An adopted ruleset's existing name |
+| `import_rulesets` | No | `{}` | Adopt existing zone rulesets, by phase: `cache`, `firewall`, `ratelimit` |
+| `cache_ruleset_name` / `firewall_ruleset_name` / `ratelimit_ruleset_name` | No | `<project>-<env> cache/firewall/rate limit` | An adopted ruleset's existing name |
+| `civic_record_rate_limit` | No | `30` | Civic-record detail pages per address per 10 s before a 10 s block; `0` for no rule |
 | `additional_assets_hostnames` | No | `[]` | Other regions' assets hosts this workspace's rulesets guard |
 | `assets_guarded_elsewhere` | No | `false` | Another workspace's rulesets guard this node's assets host |
 | `tunnel_warp_routing` | No | `false` | The tunnel's WARP routing setting (an adopted tunnel's, as it is) |

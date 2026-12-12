@@ -49,6 +49,10 @@ enable_r2       = true
 enable_shapes_assets = true
 manage_zone_rulesets = true
 
+# Civic-record detail pages one address may request per 10 s (ratelimit.tf,
+# zone-wide like the rulesets above). 0 removes the rule.
+# civic_record_rate_limit = 30
+
 # Region-suffixed hostnames, as the live nodes use (auth-us-ca, app-us-ca).
 # api_subdomain    = "api-<region>"
 # auth_subdomain   = "auth-<region>"

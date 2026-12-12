@@ -190,14 +190,31 @@ variable "firewall_ruleset_name" {
   default     = ""
 }
 
+variable "ratelimit_ruleset_name" {
+  description = "Name of the zone's rate limiting ruleset, as cache_ruleset_name. Empty: <project>-<env> rate limit."
+  type        = string
+  default     = ""
+}
+
+variable "civic_record_rate_limit" {
+  description = "Civic-record detail pages (/region/<kind>/<id>) one address may request in 10 seconds before it is blocked for 10 seconds (ratelimit.tf). Set well above reading speed. 0: no rule."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.civic_record_rate_limit >= 0 && floor(var.civic_record_rate_limit) == var.civic_record_rate_limit
+    error_message = "civic_record_rate_limit must be a whole number, 0 or more."
+  }
+}
+
 variable "import_rulesets" {
-  description = "IDs of this zone's existing rulesets to adopt, by phase: cache (http_request_cache_settings) and/or firewall (http_request_firewall_custom). Their rules are REPLACED by assets.tf's — fold any you need into it first."
+  description = "IDs of this zone's existing rulesets to adopt, by phase: cache (http_request_cache_settings), firewall (http_request_firewall_custom) and/or ratelimit (http_ratelimit). Their rules are REPLACED by assets.tf's and ratelimit.tf's — fold any you need into them first."
   type        = map(string)
   default     = {}
 
   validation {
-    condition     = alltrue([for k in keys(var.import_rulesets) : contains(["cache", "firewall"], k)])
-    error_message = "import_rulesets keys must be cache or firewall."
+    condition     = alltrue([for k in keys(var.import_rulesets) : contains(["cache", "firewall", "ratelimit"], k)])
+    error_message = "import_rulesets keys must be cache, firewall or ratelimit."
   }
 }
 

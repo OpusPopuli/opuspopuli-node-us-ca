@@ -95,4 +95,8 @@ locals {
   # Every assets host the zone's rulesets guard, as a ruleset-expression set.
   assets_hosts      = distinct(concat(local.shapes_assets ? [local.assets_hostname] : [], var.additional_assets_hostnames))
   assets_hosts_expr = join(" ", [for h in local.assets_hosts : "\"${h}\""])
+
+  # The zone's one rate limiting rule (ratelimit.tf): only in the workspace
+  # that owns the zone's rulesets, and only while a limit is set.
+  civic_record_rate_limit = var.manage_zone_rulesets && var.civic_record_rate_limit > 0
 }
